@@ -3,6 +3,7 @@ import numpy as np
 from dotenv import load_dotenv
 import os
 from config import acronyms
+import secrets
 load_dotenv()
 embedding_api_key = os.getenv("embedding_api_key")
 genai.configure(api_key = embedding_api_key)
@@ -22,3 +23,6 @@ def query_embedding(query):
     query_vector = response['embedding']
     query_vector = np.array([query_vector]).astype("float32")
     return query_vector
+
+def generate_session_token(length= 64):
+    return secrets.token_hex(length)

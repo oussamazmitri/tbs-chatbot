@@ -2,9 +2,13 @@ from flask import Flask, request, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 import os
-from utils import query_normalizer, query_embedding
+from utils import query_normalizer, query_embedding, generate_session_token
 from RAG_service import get_related_chunks
 from llm import get_response
+from config import response_starting_messages
+import random
+import time
+from datetime import datetime, timedelta
 app = Flask(__name__)
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///users.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
@@ -15,6 +19,14 @@ class User(db.Model):
     username = db.Column(db.String(50), unique = True, nullable = False)
     email = db.Column(db.String(120), unique = True, nullable = False)
     password = db.Column(db.String(120), nullable = False)
+    is_logged_in = db.Column(db.Boolean, default = False)
+class Session(db.Model):
+    id = db.Column(db.Integer, primary_key = True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    session_token = db.Column(db.String(128), unique  = True)
+    created_at = db.Column(db.DateTime, default = time.time())
+    expires_at = db.Column(db.DateTime)
+    last_active = db.Column(db.DateTime)
 
 class Prompt(db.Model):
     id = db.Column(db.Integer,unique = True, primary_key = True)
@@ -52,6 +64,10 @@ def login():
         return jsonify({"error": "check username or email (if you are not registered please register)"}), 404
     if not check_password_hash(user.password, password):
         return jsonify({"error": "invalide password"}), 401
+    user.is_logged_in = True
+    new_session = Session(user_id = user.id, session_token = generate_session_token(), created_at = time.time(), expires_at = time.time() + timedelta(hours = 4))
+    db.session.add(new_session)
+    db.session.commit()
     return jsonify({"message": "login successful"}), 200
 
 @app.route('/enter_prompt', methods = ['POST'])
@@ -59,6 +75,10 @@ def enter_prompt():
     ids = []
     data = request.get_json()
     prompt = data.get('prompt')
+    userid = data.get('userid')
+    is_logged_in = User.query.filter((Session.user_id == userid) & (time.time() < Session.expires_at)).order_by(Session.created_at.desc()).first()
+    if not is_logged_in:
+        return jsonify({"error":"please log in first"})
     if not prompt:
         return jsonify({"error": "empty prompt provided"}),400
     query = query_normalizer(prompt)
@@ -68,11 +88,12 @@ def enter_prompt():
         ids.append(str(chunk['id']))
     ids = ",".join(ids)
     response = get_response(related_chunks, prompt)
-    new_session = Prompt(prompt = prompt, response = response, chunk_used = str(ids))
-    db.session.add(new_session)
+    new_interaction = Prompt(prompt = prompt, response = response, chunk_used = str(ids))
+    db.session.add(new_interaction)
     db.session.commit()
-    return jsonify ({"response": response})
+    ran = random.choice(response_starting_messages)
+    return jsonify ({"response": ran + response})
+
 
 if __name__ == "__main__":
     app.run(debug=True)
-
