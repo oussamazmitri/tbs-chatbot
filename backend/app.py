@@ -9,7 +9,10 @@ from config import response_starting_messages
 import random
 import time
 from datetime import datetime, timedelta
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 app = Flask(__name__)
+limiter = Limiter(get_remote_address, app =app, default_limits =["10 per minute"] )
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///users.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 db = SQLAlchemy(app)
@@ -51,6 +54,7 @@ def register():
     db.session.add(new_user)
     db.session.commit()
     return jsonify({"message":f"User {username} registered successfully"}),201
+
 @app.route('/login', methods = ['POST'])
 def login():
     data = request.get_json()
@@ -71,7 +75,9 @@ def login():
     return jsonify({"message": "login successful"}), 200
 
 @app.route('/enter_prompt', methods = ['POST'])
+@limiter.limit("5/minute")
 def enter_prompt():
+
     ids = []
     data = request.get_json()
     prompt = data.get('prompt')
@@ -93,7 +99,6 @@ def enter_prompt():
     db.session.commit()
     ran = random.choice(response_starting_messages)
     return jsonify ({"response": ran + response})
-
 
 if __name__ == "__main__":
     app.run(debug=True)
