@@ -1,7 +1,6 @@
 from flask import Flask, request, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
-import os
 from utils import query_normalizer, query_embedding, generate_session_token
 from RAG_service import get_related_chunks
 from llm import get_response
@@ -22,7 +21,6 @@ class User(db.Model):
     username = db.Column(db.String(50), unique = True, nullable = False)
     email = db.Column(db.String(120), unique = True, nullable = False)
     password = db.Column(db.String(120), nullable = False)
-    is_logged_in = db.Column(db.Boolean, default = False)
 class Session(db.Model):
     id = db.Column(db.Integer, primary_key = True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'))
@@ -68,8 +66,7 @@ def login():
         return jsonify({"error": "check username or email (if you are not registered please register)"}), 404
     if not check_password_hash(user.password, password):
         return jsonify({"error": "invalide password"}), 401
-    user.is_logged_in = True
-    new_session = Session(user_id = user.id, session_token = generate_session_token(), created_at = time.time(), expires_at = time.time() + timedelta(hours = 4))
+    new_session = Session(user_id = user.id, session_token = generate_session_token(), created_at = datetime.now(), expires_at = datetime.now() + timedelta(hours = 4))
     db.session.add(new_session)
     db.session.commit()
     return jsonify({"message": "login successful"}), 200
