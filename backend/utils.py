@@ -3,6 +3,7 @@ import numpy as np
 from dotenv import load_dotenv
 import os
 from config import acronyms
+import language_tool_python
 import secrets
 load_dotenv()
 embedding_api_key = os.getenv("embedding_api_key")
@@ -26,3 +27,14 @@ def query_embedding(query):
 
 def generate_session_token(length= 64):
     return secrets.token_hex(length)
+
+def prompt_grammer_cleaner(prompt):
+    tool = language_tool_python.LanguageTool('en-US')
+    matches = tool.check(prompt)
+    corrected_prompt = tool.correct(prompt)
+    if not matches:
+        print(prompt)
+        return prompt
+    
+    return corrected_prompt
+

@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
-from utils import query_normalizer, query_embedding, generate_session_token
+from utils import query_normalizer, query_embedding, generate_session_token, prompt_grammer_cleaner
 from RAG_service import get_related_chunks
 from llm import get_response
 from config import response_starting_messages
@@ -69,7 +69,7 @@ def login():
     new_session = Session(user_id = user.id, session_token = generate_session_token(), created_at = datetime.now(), expires_at = datetime.now() + timedelta(hours = 4))
     db.session.add(new_session)
     db.session.commit()
-    return jsonify({"message": "login successful"}), 200
+    return jsonify({"message": "login successful", "userid": user.id}), 200
 
 @app.route('/enter_prompt', methods = ['POST'])
 @limiter.limit("5/minute")
@@ -79,18 +79,20 @@ def enter_prompt():
     data = request.get_json()
     prompt = data.get('prompt')
     userid = data.get('userid')
-    is_logged_in = User.query.filter((Session.user_id == userid) & (time.time() < Session.expires_at)).order_by(Session.created_at.desc()).first()
+    is_logged_in = Session.query.filter((Session.user_id == userid) & (time.time() < Session.expires_at)).order_by(Session.created_at.desc()).first()
     if not is_logged_in:
         return jsonify({"error":"please log in first"})
     if not prompt:
         return jsonify({"error": "empty prompt provided"}),400
     query = query_normalizer(prompt)
+    query = prompt_grammer_cleaner(query)
+    print(query)
     query_vector = query_embedding(query)
     related_chunks = get_related_chunks(query_vector)
     for chunk in related_chunks:
         ids.append(str(chunk['id']))
     ids = ",".join(ids)
-    response = get_response(related_chunks, prompt)
+    response = get_response(related_chunks, query)
     new_interaction = Prompt(prompt = prompt, response = response, chunk_used = str(ids))
     db.session.add(new_interaction)
     db.session.commit()
