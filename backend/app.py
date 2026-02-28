@@ -3,17 +3,21 @@ from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from utils import query_normalizer, query_embedding, generate_session_token, prompt_grammer_cleaner
 from RAG_service import get_related_chunks
-from llm import get_response
+from llm import get_short_response, get_detailed_response
 from config import response_starting_messages
 import random
 import time
 from datetime import datetime, timedelta
 from flask_limiter import Limiter
+from concurrent.futures import ThreadPoolExecutor
 from flask_limiter.util import get_remote_address
 app = Flask(__name__)
 limiter = Limiter(get_remote_address, app =app, default_limits =["10 per minute"] )
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///users.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+    "connect_args": {"check_same_thread": False}
+}
 db = SQLAlchemy(app)
 
 class User(db.Model):
@@ -34,6 +38,8 @@ class Prompt(db.Model):
     prompt = db.Column(db.Text)
     response = db.Column(db.Text)
     chunk_used = db.Column(db.String(50))
+    is_detailed = db.Column(db.Boolean)
+    detailed_response = db.Column(db.Text)
 
 with app.app_context():
     db.create_all()
@@ -70,15 +76,15 @@ def login():
     db.session.add(new_session)
     db.session.commit()
     return jsonify({"message": "login successful", "userid": user.id}), 200
-
+executor = ThreadPoolExecutor(max_workers=2)
 @app.route('/enter_prompt', methods = ['POST'])
 @limiter.limit("5/minute")
 def enter_prompt():
-
     ids = []
     data = request.get_json()
     prompt = data.get('prompt')
     userid = data.get('userid')
+    is_detailed = data.get('is_detailed')
     is_logged_in = Session.query.filter((Session.user_id == userid) & (time.time() < Session.expires_at)).order_by(Session.created_at.desc()).first()
     if not is_logged_in:
         return jsonify({"error":"please log in first"})
@@ -92,12 +98,38 @@ def enter_prompt():
     for chunk in related_chunks:
         ids.append(str(chunk['id']))
     ids = ",".join(ids)
-    response = get_response(related_chunks, query)
-    new_interaction = Prompt(prompt = prompt, response = response, chunk_used = str(ids))
+    new_interaction = Prompt(prompt = prompt, response = "in process",detailed_response = "not provide", chunk_used = str(ids), is_detailed= is_detailed)
     db.session.add(new_interaction)
     db.session.commit()
+    interaction_id = new_interaction.id
+    quick_response = get_short_response(related_chunks[0], query)
+    interaction = Prompt.query.get(interaction_id)
+    interaction.response = quick_response
+    db.session.commit()
+    if is_detailed:
+        chunks_to_pass = related_chunks[1:3]
+        def handle_detailed(interaction_id, chunks_to_pass, query):
+            with app.app_context():
+                try:
+                    detailed_response = get_detailed_response(chunks_to_pass, query)
+                    interaction = Prompt.query.get(interaction_id)
+                    interaction.detailed_response = detailed_response
+                    interaction.is_detailed = True
+                    db.session.commit()
+                except Exception as e:
+                    db.session.rollback()
+                    print("Detailed failed:", e)
+        executor.submit(handle_detailed, interaction_id, chunks_to_pass, query)
     ran = random.choice(response_starting_messages)
-    return jsonify ({"response": ran + response})
+    return jsonify({
+        "response": ran + quick_response,
+        "interaction_id": interaction_id,
+        "detailed_running": is_detailed
+    })
+@app.route('/get_detailed/<int:prompt_id>')
+def get_detailed(prompt_id):
+    interaction = Prompt.query.get(prompt_id)
+    return jsonify({"detailed":interaction.detailed_response})
 
 if __name__ == "__main__":
     app.run(debug=True)
