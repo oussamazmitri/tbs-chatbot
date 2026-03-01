@@ -2,7 +2,7 @@ from flask import Flask, request, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from utils import query_normalizer, query_embedding, generate_session_token, prompt_grammer_cleaner
-from RAG_service import get_related_chunks
+from RAG_service import get_related_chunks, get_related_chunks_2
 from llm import get_short_response, get_detailed_response
 from config import response_starting_messages
 import random
@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from flask_limiter import Limiter
 from concurrent.futures import ThreadPoolExecutor
 from flask_limiter.util import get_remote_address
+from backend.comparison import string_similarity, embedding_based_similarity
 app = Flask(__name__)
 limiter = Limiter(get_remote_address, app =app, default_limits =["10 per minute"] )
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///users.db"
@@ -35,11 +36,20 @@ class Session(db.Model):
 
 class Prompt(db.Model):
     id = db.Column(db.Integer,unique = True, primary_key = True)
-    prompt = db.Column(db.Text)
+    normalized_prmpt = db.Column(db.Text)
     response = db.Column(db.Text)
     chunk_used = db.Column(db.String(50))
     is_detailed = db.Column(db.Boolean)
     detailed_response = db.Column(db.Text)
+    vector_index = db.Column(db.String(50))
+    num_of_call = db.Column(db.Integer, default = 0)
+
+class Exchange(db.Model):
+    id = db.Column(db.Integer, unique = True, primary_key = True)
+    input = db.Column(db.Text)
+    quick_output = db.Column(db.Text, default = "in process")
+    detailed_output = db.Column(db.Text, default = "not provide")
+
 
 with app.app_context():
     db.create_all()
@@ -92,34 +102,82 @@ def enter_prompt():
         return jsonify({"error": "empty prompt provided"}),400
     query = query_normalizer(prompt)
     query = prompt_grammer_cleaner(query)
-    print(query)
-    query_vector = query_embedding(query)
-    related_chunks = get_related_chunks(query_vector)
-    for chunk in related_chunks:
-        ids.append(str(chunk['id']))
-    ids = ",".join(ids)
-    new_interaction = Prompt(prompt = prompt, response = "in process",detailed_response = "not provide", chunk_used = str(ids), is_detailed= is_detailed)
-    db.session.add(new_interaction)
+    saved_query = [p.normalized_prmpt for p in Prompt.query.all()]
+    #print(saved_query)
+    string_similarity_var = string_similarity(query, saved_query)
+    #print(string_similarity_var)
+    if string_similarity_var is not None:
+        row = Prompt.query.get(string_similarity_var+1)
+        interaction_id = row.id
+        quick_response = row.response
+        row.num_of_call = row.num_of_call + 1
+        db.session.commit()
+        if is_detailed and row.detailed_response == "not provide":
+                chunks_to_pass_ids = row.chunk_used
+                chunks_to_pass_ids = chunks_to_pass_ids.split(",")
+                
+                chunks_to_pass_ids = [int(x.strip()) for x in chunks_to_pass_ids if x.strip()]
+                print(chunks_to_pass_ids)
+                chunks_to_pass = get_related_chunks_2(chunks_to_pass_ids)
+                print(chunks_to_pass)
+                detailed_response = get_detailed_response(chunks_to_pass, query)
+                print(detailed_response)
+                row.detailed_response = detailed_response
+                row.is_detailed = True
+                db.session.commit()
+    else:
+        var = embedding_based_similarity(query)
+        if var[0]== "found":
+            row = Prompt.query.filter_by(vector_index=var[1]).first()
+            #print(row)
+            quick_response = row.response
+            if is_detailed and row.detailed_response == "not provide":
+                chunks_to_pass_ids = row.chunk_used
+                chunks_to_pass_ids = chunks_to_pass_ids.split(",")
+                chunks_to_pass_ids = [int(x.strip()) for x in chunks_to_pass_ids if x.strip()]
+                chunks_to_pass = get_related_chunks_2(chunks_to_pass_ids)
+                chunks_to_pass = chunks_to_pass[1:3]
+                detailed_response = get_detailed_response(chunks_to_pass, query)
+                row.detailed_response = detailed_response
+                row.is_detailed = True
+                row.num_of_call = row.num_of_call +1
+                interaction_id = row.id
+                db.session.commit()
+        else:
+            var = var[1].tolist()
+            print(var)
+            related_chunks = get_related_chunks(var)
+            for chunk in related_chunks:
+                ids.append(str(chunk['id']))
+            ids = ",".join(ids)
+            new_interaction = Prompt(normalized_prmpt = query, response = "in process",
+                                     detailed_response = "not provide", chunk_used = str(ids), is_detailed= is_detailed)
+            db.session.add(new_interaction)
+            db.session.commit()
+            interaction_id = new_interaction.id
+            quick_response = get_short_response(related_chunks[0], query)
+            interaction = Prompt.query.get(interaction_id)
+            interaction.num_of_call = interaction.num_of_call +1
+            interaction.response = quick_response
+            db.session.commit()
+            if is_detailed:
+                chunks_to_pass = related_chunks[1:3]
+                def handle_detailed(interaction_id, chunks_to_pass, query):
+                    with app.app_context():
+                        try:
+                            detailed_response = get_detailed_response(chunks_to_pass, query)
+                            interaction = Prompt.query.get(interaction_id)
+                            interaction.detailed_response = detailed_response
+                            interaction.is_detailed = True
+                            db.session.commit()
+                        except Exception as e:
+                            db.session.rollback()
+                            print("Detailed failed:", e)
+
+                executor.submit(handle_detailed, interaction_id, chunks_to_pass, query)
+    new_exchange = Exchange(input = prompt, quick_output = quick_response)
+    db.session.add(new_exchange)
     db.session.commit()
-    interaction_id = new_interaction.id
-    quick_response = get_short_response(related_chunks[0], query)
-    interaction = Prompt.query.get(interaction_id)
-    interaction.response = quick_response
-    db.session.commit()
-    if is_detailed:
-        chunks_to_pass = related_chunks[1:3]
-        def handle_detailed(interaction_id, chunks_to_pass, query):
-            with app.app_context():
-                try:
-                    detailed_response = get_detailed_response(chunks_to_pass, query)
-                    interaction = Prompt.query.get(interaction_id)
-                    interaction.detailed_response = detailed_response
-                    interaction.is_detailed = True
-                    db.session.commit()
-                except Exception as e:
-                    db.session.rollback()
-                    print("Detailed failed:", e)
-        executor.submit(handle_detailed, interaction_id, chunks_to_pass, query)
     ran = random.choice(response_starting_messages)
     return jsonify({
         "response": ran + quick_response,
