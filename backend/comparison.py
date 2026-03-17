@@ -15,9 +15,9 @@ def string_similarity(query, saved_queries):
         if similarity > 0.9:
             return i
     return None
-embedding_dim = 1536
+embedding_dim = 3072
 faiss_index_file = r"D:\Desktop\tbs_ml_project\data\embedding_index_query.faiss"
-similarity_threshold = 0.95 
+similarity_threshold = 80
 def load_faiss_index():
     if os.path.exists(faiss_index_file):
         return faiss.read_index(faiss_index_file)
@@ -25,25 +25,19 @@ def load_faiss_index():
         return faiss.IndexFlatL2(embedding_dim)
 def embedding_based_similarity(query):
     index = load_faiss_index()
-    query_vector = query_embedding(query).astype("float32")
-    faiss.normalize_L2(query_vector)
+    query_vector = query_embedding(query).astype("float32").reshape(1,-1)
+    print(index.ntotal)
     if index.ntotal > 0:
         distances, indices = index.search(query_vector, 1)
         similarity = distances[0][0]
         matched_indx = indices[0][0]
-        if similarity >= similarity_threshold:
+        #print(similarity)
+        if similarity <= similarity_threshold:
+            print(matched_indx)
+            print("hello")
             return "found", matched_indx
     index.add(query_vector)
     faiss.write_index(index, faiss_index_file)
-    distances, indices = index_2.search(query_vector, 3)
+    distances, indices = index_2.search(query_vector, 4)
     matched_indx = indices[0][0]
     return "not found", indices
-
-
-        
-
-
-
-
-
-

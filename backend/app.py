@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from flask_limiter import Limiter
 from concurrent.futures import ThreadPoolExecutor
 from flask_limiter.util import get_remote_address
-from backend.comparison import string_similarity, embedding_based_similarity
+from comparison import string_similarity, embedding_based_similarity
 app = Flask(__name__)
 limiter = Limiter(get_remote_address, app =app, default_limits =["10 per minute"] )
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///users.db"
@@ -20,7 +20,6 @@ app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
     "connect_args": {"check_same_thread": False}
 }
 db = SQLAlchemy(app)
-
 class User(db.Model):
     id = db.Column(db.Integer, primary_key = True)
     username = db.Column(db.String(50), unique = True, nullable = False)
@@ -33,7 +32,6 @@ class Session(db.Model):
     created_at = db.Column(db.DateTime, default = time.time())
     expires_at = db.Column(db.DateTime)
     last_active = db.Column(db.DateTime)
-
 class Prompt(db.Model):
     id = db.Column(db.Integer,unique = True, primary_key = True)
     normalized_prmpt = db.Column(db.Text)
@@ -43,14 +41,11 @@ class Prompt(db.Model):
     detailed_response = db.Column(db.Text)
     vector_index = db.Column(db.String(50))
     num_of_call = db.Column(db.Integer, default = 0)
-
 class Exchange(db.Model):
     id = db.Column(db.Integer, unique = True, primary_key = True)
     input = db.Column(db.Text)
     quick_output = db.Column(db.Text, default = "in process")
     detailed_output = db.Column(db.Text, default = "not provide")
-
-
 with app.app_context():
     db.create_all()
 @app.route('/register', methods = ['POST'])
@@ -115,7 +110,6 @@ def enter_prompt():
         if is_detailed and row.detailed_response == "not provide":
                 chunks_to_pass_ids = row.chunk_used
                 chunks_to_pass_ids = chunks_to_pass_ids.split(",")
-                
                 chunks_to_pass_ids = [int(x.strip()) for x in chunks_to_pass_ids if x.strip()]
                 print(chunks_to_pass_ids)
                 chunks_to_pass = get_related_chunks_2(chunks_to_pass_ids)
@@ -128,8 +122,10 @@ def enter_prompt():
     else:
         var = embedding_based_similarity(query)
         if var[0]== "found":
-            row = Prompt.query.filter_by(vector_index=var[1]).first()
-            #print(row)
+            id = int(var[1])
+            row = Prompt.query.filter(Prompt.id==id).first()
+            print(type(var[1]))
+            print(row)
             quick_response = row.response
             if is_detailed and row.detailed_response == "not provide":
                 chunks_to_pass_ids = row.chunk_used
@@ -140,9 +136,9 @@ def enter_prompt():
                 detailed_response = get_detailed_response(chunks_to_pass, query)
                 row.detailed_response = detailed_response
                 row.is_detailed = True
-                row.num_of_call = row.num_of_call +1
-                interaction_id = row.id
-                db.session.commit()
+            row.num_of_call = row.num_of_call +1
+            interaction_id = row.id
+            db.session.commit()
         else:
             var = var[1].tolist()
             print(var)
@@ -173,14 +169,13 @@ def enter_prompt():
                         except Exception as e:
                             db.session.rollback()
                             print("Detailed failed:", e)
-
                 executor.submit(handle_detailed, interaction_id, chunks_to_pass, query)
     new_exchange = Exchange(input = prompt, quick_output = quick_response)
     db.session.add(new_exchange)
     db.session.commit()
     ran = random.choice(response_starting_messages)
     return jsonify({
-        "response": ran + quick_response,
+        "response": ran + str(quick_response),
         "interaction_id": interaction_id,
         "detailed_running": is_detailed
     })
@@ -188,6 +183,5 @@ def enter_prompt():
 def get_detailed(prompt_id):
     interaction = Prompt.query.get(prompt_id)
     return jsonify({"detailed":interaction.detailed_response})
-
 if __name__ == "__main__":
     app.run(debug=True)
