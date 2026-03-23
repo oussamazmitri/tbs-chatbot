@@ -13,9 +13,11 @@ def get_detailed_response(context, question):
 Rules:
 - Do NOT use any external knowledge.
 - Do NOT make assumptions.
+- give as details as possible.
 - Do NOT add information that is not explicitly stated in the context.
+- if there are little details in the provided context return closey related topics.
 - If the answer is not found in the context, respond with:
-  "I cannot find the answer in the provided documents."
+  "there are no more details about this subject in the internal documents."
 
 Context:
 {str(content)}
@@ -27,11 +29,15 @@ Answer:
 """
     api_response = requests.post(url = "https://openrouter.ai/api/v1/chat/completions",
                              headers = {"Authorization": f"bearer {api_key}"},
-                             data = json.dumps({"model": "upstage/solar-pro-3:free",
+                             data = json.dumps({"model": "liquid/lfm-2.5-1.2b-thinking:free",
                                                "messages": [{"role": "user",
                                                             "content":prompt}]}))
     result = api_response.json()
-    response = result["choices"][0]['message']['content']
+    
+    try :
+        response = result["choices"][0]['message']['content']
+    except: 
+        response = content
     return response
 def get_short_response(context, question):
     prompt = f"""reformulate the text provided in the context
@@ -44,7 +50,7 @@ Rules:
   "I cannot find the answer in the provided documents."
 
 Context:
-{str(context)}
+{str(context['content'])}
 
 Question:
 {str(question)}
@@ -53,9 +59,12 @@ Answer:
 """
     api_response = requests.post(url = "https://openrouter.ai/api/v1/chat/completions",
                              headers = {"Authorization": f"bearer {api_key}"},
-                             data = json.dumps({"model": "arcee-ai/trinity-mini:free",
+                             data = json.dumps({"model": "liquid/lfm-2.5-1.2b-instruct:free",
                                                "messages": [{"role": "user",
                                                             "content":prompt}]}))
     result = api_response.json()
-    response = result["choices"][0]['message']['content']
+    try :
+        response = result["choices"][0]['message']['content']
+    except: 
+        response = str(context['content'])
     return response
