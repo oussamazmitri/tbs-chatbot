@@ -36,3 +36,14 @@ response_starting_messages = [
     "The provided data indicates: ",
     "The documented information states: "
 ]
+FOLLOW_UP_KEYWORDS = [
+    "explain more",
+    "more details",
+    "elaborate",
+    "expand",
+    "clarify",
+    "tell me more",
+    "more",
+    "explain",
+    "continue"
+]

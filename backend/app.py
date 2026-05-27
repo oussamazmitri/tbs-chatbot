@@ -1,8 +1,8 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, stream_with_context, Response
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from utils import query_embedding, generate_session_token, prompt_grammer_cleaner
-from RAG_service import get_related_chunks, get_related_chunks_2
+from RAG_service import get_related_chunks, get_similar_prompt_id, save_index
 from llm import get_short_response, get_detailed_response
 from config import response_starting_messages
 import random
@@ -44,17 +44,9 @@ class Prompt(db.Model):
     is_detailed = db.Column(db.Boolean)
     detailed_response = db.Column(db.Text)
     vector_index = db.Column(db.LargeBinary)
-"""class Exchange(db.Model):
-    id = db.Column(db.Integer, unique = True, primary_key = True)
-    input = db.Column(db.Text)
-    quick_output = db.Column(db.Text, default = "in process")
-    detailed_output = db.Column(db.Text, default = "not provide")"""
 with app.app_context():
     db.create_all()
-    rows = Prompt.query.all()
-    embeddings = np.stack([np.frombuffer(row.vector_index, dtype = "float32") for row in rows ])
-    index = faiss.IndexFlatL2(3072)
-    index.add(embeddings)
+
 @app.route('/register', methods = ['POST'])
 def register():
     data = request.get_json()
@@ -63,7 +55,7 @@ def register():
     password = data.get('password')
     if not username or not email or not password:
         return jsonify({"error":"username,email, or password is missed"}), 400
-    if User.query.filter((User.username == username) or (User.email == email)).first():
+    if User.query.filter((User.username == username) | (User.email == email)).first():
         return jsonify({"error": "username or email already exists"}), 400
     hashed_password = generate_password_hash(password)
     new_user = User(username = username, email = email, password = hashed_password)
@@ -88,6 +80,7 @@ def login():
     db.session.add(new_session)
     db.session.commit()
     return jsonify({"message": "login successful", "userid": user.id}), 200
+
 executor = ThreadPoolExecutor(max_workers=2)
 @app.route('/get_short_answer', methods = ['POST'])
 @limiter.limit("5/minute")
@@ -104,45 +97,52 @@ def get_short_answer():
         corrected_query = prompt_grammer_cleaner(prompt)
         saved_query = [p.normalized_prompt for p in Prompt.query.all()]
         string_similarity_var = string_similarity(corrected_query, saved_query)
-        if string_similarity_var is not None:
-            response_index = string_similarity_var+1
-            row = Prompt.query.get(response_index)
-            print(row)
-            quick_response = row.short_response
-            query_vector = row.vector_index
-        else:
-            query_vector = query_embedding(corrected_query)
-            distances, indices = index.search(query_vector, 1)
-            if distances[0][0] <= 30:
-                response_index = indices[0][0]
-                print(int(response_index))
-                row = Prompt.query.get(int(response_index))
-                print(row)
+        def generate_response():
+            if string_similarity_var is not None:
+                response_index = string_similarity_var+1
+                row = Prompt.query.get(response_index)
+                #print(row)
                 quick_response = row.short_response
-                query_vector = row.vector_index
+                
             else:
-                print('i start')
-                related_chunks = get_related_chunks(query_vector,1)
-                print('i finish')
-                quick_response = get_short_response(related_chunks, corrected_query)
-        new_prompt = Prompt(raw_prompt = prompt,normalized_prompt =  corrected_query,
-                              short_response = quick_response, vector_index = query_vector)
-        
-        db.session.add(new_prompt)
-        db.session.commit()
-        last_id = new_prompt.id
-        ran = random.choice(response_starting_messages)
-        print(index.ntotal)
-        last_row = Prompt.query.order_by(Prompt.id.desc()).first()
-        last_vector = np.frombuffer(last_row.vector_index, dtype="float32").reshape(1,-1)
-        index.add(last_vector)
-        return jsonify({
-            "response": ran + str(quick_response),
-            "interaction_id": last_id,
-        })
-@app.route('/get_detailed/<int:prompt_id>')
+                query_vector = query_embedding(corrected_query)
+                rows = Prompt.query.all()
+                if rows:
+                    sim_prompt = get_similar_prompt_id(query_vector)
+                    if sim_prompt is not None:
+                        print("yes***********************************")
+                        response_index = sim_prompt
+                        row = Prompt.query.get(int(response_index+1))
+                        quick_response = row.short_response
+                        save_index(query_vector)
+                    else:
+                        related_chunks = get_related_chunks(query_vector, 1)
+                        yield json.dumps({"patial_response":related_chunks}) + "\n"
+                        quick_response = get_short_response(related_chunks, corrected_query)
+                        save_index(query_vector)
+                else:
+                    print("i am here")
+                    related_chunks = get_related_chunks(query_vector,1)
+                    yield json.dumps({"patial_response":related_chunks}) + "\n"
+                    quick_response = get_short_response(related_chunks, corrected_query)
+                    save_index(query_vector)
+            new_prompt = Prompt(raw_prompt = prompt,normalized_prompt =  corrected_query,
+                                short_response = quick_response, vector_index = query_vector)
+            
+            db.session.add(new_prompt)
+            db.session.commit()
+            last_id = new_prompt.id
+            ran = random.choice(response_starting_messages)
+            last_row = Prompt.query.order_by(Prompt.id.desc()).first()
+            
+            yield json.dumps({
+                "response": ran + str(quick_response),
+                "interaction_id": last_id,
+            })
+        return Response(stream_with_context(generate_response()), mimetype = "application/json")
+"""@app.route('/get_detailed/<int:prompt_id>')
 def get_detailed(prompt_id):
     interaction = Prompt.query.get(prompt_id)
-    return jsonify({"detailed":interaction.detailed_response})
+    return jsonify({"detailed":interaction.detailed_response})"""
 if __name__ == "__main__":
     app.run(debug=True)

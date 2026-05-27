@@ -1,13 +1,38 @@
 import faiss
 import numpy as np
 import json
-with open(r"D:\Desktop\tbs_ml_project\data\tbs_regulations_json.json", "r", encoding = 'utf-8') as f:
+import os
+with open(r"D:\Desktop\tbs_ml_project\data\tbs_regulations_json_v5 - Copy.json", "r", encoding = 'utf-8') as f:
         json_content = json.load(f)
-def get_related_chunks(query_vector):
+print("working")
+if os.path.exists("index.faiss"):
+    index = faiss.read_index("index.faiss")
+    print("FAISS loaded:", index.ntotal)
+else:
+    index = faiss.IndexFlatL2(3072)
+    print("New FAISS index created")
+    faiss.write_index(index, "index.faiss")
+
+index2 = faiss.read_index(r"D:\Desktop\tbs_ml_project\data\embedding_index6.faiss")
+
+def get_related_chunks(query_vector,k):
+    distances2, indices2 = index2.search(query_vector, k)
+    if k == 1:
+         best_index = indices2[0][0]
+         return json_content[best_index]
     related_topics = []
-    index = faiss.read_index(r"D:\Desktop\tbs_ml_project\data\embedding_index.faiss")
-    k = 1
-    distances, indecs = index.search(query_vector, k)
-    for i in indecs[0]:
+    for i in indices2[0]:
         related_topics.append(json_content[i])
+    #print(related_topics)
     return related_topics
+
+def get_similar_prompt_id(vector_query):
+     print(index.ntotal)
+     distances, indices = index.search(vector_query, 1)
+     if distances[0][0] <= 0.8:
+        return indices[0][0]
+     else :
+          return None
+def save_index(vector_query):
+     index.add(vector_query)
+     faiss.write_index(index, "index.faiss")

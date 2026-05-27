@@ -39,6 +39,8 @@ Answer:
     except: 
         response = content
     return response
+
+
 def get_short_response(context, question):
     prompt = f"""reformulate the text provided in the context
 
@@ -57,14 +59,15 @@ Question:
 
 Answer:
 """
-    api_response = requests.post(url = "https://openrouter.ai/api/v1/chat/completions",
+    """api_response = requests.post(url = "https://openrouter.ai/api/v1/chat/completions",
                              headers = {"Authorization": f"bearer {api_key}"},
                              data = json.dumps({"model": "liquid/lfm-2.5-1.2b-instruct:free",
                                                "messages": [{"role": "user",
                                                             "content":prompt}]}))
-    result = api_response.json()
+    result = api_response.json()"""
     try :
-        response = result["choices"][0]['message']['content']
+        #response = result["choices"][0]['message']['content']
+        response = "llm call"
     except: 
-        response = str(context['content'])
+        response = "llm call" #str(context['content'])
     return response
