@@ -1,8 +1,8 @@
 saved_query = []
 
 def load_cache():
-    from database.models import Prompt
+    from database.models import Exchange
     global saved_query
-    saved_query = [p.general_prompt for p in Prompt.query.filter(
-        Prompt.general_prompt.isnot(None)).all()
-     if len(p.general_prompt) > 2]
+    saved_query = set(p.normalized_prompt for p in Exchange.query.filter(
+        Exchange.normalized_prompt.isnot(None)).all()
+     if len(p.normalized_prompt) > 2)
