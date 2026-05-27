@@ -7,6 +7,8 @@ class User(db.Model):
     email = db.Column(db.String(120), unique = True, nullable = False)
     password = db.Column(db.String(120), nullable = False)
     register_date = db.Column(db.DateTime, default = time.time())
+    status = db.Column(db.Enum("tbs student", "other university student", "bac student", "other"))
+    age = db.Column(db.Integer)
 
 class Session(db.Model):
     id = db.Column(db.Integer, primary_key = True)
@@ -18,9 +20,16 @@ class Session(db.Model):
 
 class Prompt(db.Model):
     id = db.Column(db.Integer,unique = True, primary_key = True)
-    raw_prompt = db.Column(db.Text)
-    normalized_prompt = db.Column(db.Text)
+    general_prompt = db.Column(db.Text)
     short_response = db.Column(db.Text)
     chunk_used = db.Column(db.String(50))
     is_detailed = db.Column(db.Boolean)
     detailed_response = db.Column(db.Text)
+
+class Exchange(db.Model):
+    id = db.Column(db.Integer, unique = True, primary_key = True)
+    general_prompt_id = db.Column(db.Integer, db.ForeignKey("prompt.id"))
+    user_id = id = db.Column(db.Integer, db.ForeignKey("user.id"))
+    raw_prompt = db.Column(db.Text)
+    normalized_prompt = db.Column(db.Text)
+    time = db.Column(db.DateTime, default = time.time())
