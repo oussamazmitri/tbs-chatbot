@@ -4,12 +4,12 @@ import json
 import os
 with open(r"D:\Desktop\tbs_ml_project\data\tbs_regulations_json_v5 - Copy.json", "r", encoding = 'utf-8') as f:
         json_content = json.load(f)
-print("working")
 if os.path.exists("index.faiss"):
     index = faiss.read_index("index.faiss")
     print("FAISS loaded:", index.ntotal)
 else:
-    index = faiss.IndexFlatL2(3072)
+    base_index = faiss.IndexFlatL2(3072)
+    index = faiss.IndexIDMap(base_index)
     print("New FAISS index created")
     faiss.write_index(index, "index.faiss")
 
@@ -29,10 +29,12 @@ def get_related_chunks(query_vector,k):
 def get_similar_prompt_id(vector_query):
      print(index.ntotal)
      distances, indices = index.search(vector_query, 1)
-     if distances[0][0] <= 0.8:
+     if distances[0][0] <= 0.35:
         return indices[0][0]
      else :
           return None
-def save_index(vector_query):
-     index.add(vector_query)
+     
+def save_index(vector_query,id):
+     id_np = np.array([id], dtype=np.int64)
+     index.add_with_ids(vector_query,id_np)
      faiss.write_index(index, "index.faiss")
