@@ -1,0 +1,89 @@
+from flask import Flask, request, jsonify, stream_with_context, Response, Blueprint
+from werkzeug.security import generate_password_hash, check_password_hash
+from database.models import Prompt, Session, Exchange
+from database.db import db
+from core.prompt_processor import prompt_grammer_cleaner
+from embedding.embedder import prompt_embedder
+
+from core.rag_engine import get_related_chunks, get_similar_prompt_id, save_index
+from core.reponse_generator import get_short_response
+from config import response_starting_messages
+from services.cache_service import saved_query
+import random
+import time
+from datetime import datetime, timedelta
+from flask_limiter import Limiter
+from concurrent.futures import ThreadPoolExecutor
+from flask_limiter.util import get_remote_address
+from services.similarity_service import word_similarity
+import numpy as np
+import faiss
+import json
+
+prompt_bp = Blueprint("prompt_manag", __name__)
+executor = ThreadPoolExecutor(max_workers=2)
+@prompt_bp.route('/get_short_answer', methods = ['POST'])
+def get_short_answer():
+    data = request.get_json()
+    prompt = data.get('prompt')
+    userid = data.get('userid')
+    is_logged_in = Session.query.filter((Session.user_id == userid) & (time.time() < Session.expires_at)).order_by(Session.created_at.desc()).first()
+    if not is_logged_in:
+        return jsonify({"error":"please log in first"}), 400
+    elif not prompt:
+        return jsonify({"error": "empty prompt provided"}),400
+    else :
+        corrected_query = prompt_grammer_cleaner(prompt)
+        row_count = Prompt.query.count()
+        global prompt_id
+        def generate_response():
+            first_generated = None
+            stop = None
+            if row_count:
+                string_similarity_var = word_similarity(corrected_query, saved_query)
+                
+                if string_similarity_var is not None:
+                    exchange_row = Exchange.query.filter(Exchange.normalized_prompt == string_similarity_var).first()
+                    general_prompt_id = exchange_row.general_prompt_id
+                    general_prompt_row = Prompt.query.get(general_prompt_id)
+                    quick_response = general_prompt_row.short_response
+                    prompt_id = general_prompt_row.id
+                    stop = True
+                    print("here")
+                else:
+                    query_vector = prompt_embedder(corrected_query)
+                    sim_prompt = get_similar_prompt_id(query_vector)
+                    if sim_prompt is not None:
+                        print("yes***********************************")
+                        prompt_id = sim_prompt
+                        row = Prompt.query.get(int(prompt_id))
+                        quick_response = row.short_response
+                        stop = True
+            if stop is None:
+                query_vector = prompt_embedder(corrected_query)
+                print("i am here")
+                related_chunks = get_related_chunks(query_vector,1)
+                yield json.dumps({"patial_response":related_chunks}) + "\n"
+                quick_response = get_short_response(related_chunks, corrected_query)
+                first_generated = True
+
+            if first_generated:
+                new_prompt = Prompt(general_prompt =  corrected_query,
+                                short_response = quick_response)
+                db.session.add(new_prompt)
+                db.session.commit()
+                prompt_id = new_prompt.id
+                prompt_id_temp = prompt_id
+                save_index(query_vector, prompt_id_temp)
+
+            new_exchange = Exchange(raw_prompt = prompt,normalized_prompt =  corrected_query,
+                                    general_prompt_id = int(prompt_id))
+            db.session.add(new_exchange)
+            db.session.commit()
+            saved_query.add(corrected_query)
+            ran = random.choice(response_starting_messages)
+            yield json.dumps({
+                "response": ran + str(quick_response),
+                "interaction_id": int(prompt_id),
+            })
+        return Response(stream_with_context(generate_response()), mimetype = "application/json")
