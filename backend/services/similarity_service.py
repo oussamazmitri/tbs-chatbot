@@ -3,13 +3,29 @@ import faiss
 import numpy as np
 import os
 import json
+from fuzzywuzzy import fuzz
+from difflib import SequenceMatcher
 
-def string_similarity(query, saved_queries):
-    query_words = set(query.lower().split())
+def word_similarity(query, saved_queries, min_confidence = 0.8):
+
+    best_score = 0
     for i,saved_query in enumerate(saved_queries):
-        saved_query_words = set(saved_query.lower().split())
-        similarity = len(query_words & saved_query_words) / len(query_words | saved_query_words)
-        #print(similarity)
-        if similarity >= 0.9:
+        if query.lower() == saved_query.mower():
             return i
+        len_ratio = min(len(query), len(saved_query))/max(len(query), len(saved_query))
+        if len_ratio < 0.5:
+            continue
+        query_words = set(query.lower().split())
+        saved_query_words = set(saved_query.lower().split())
+        jaccard_similarity = len(query_words & saved_query_words) / len(query_words | saved_query_words) if query_words | saved_query_words else 0
+        
+        token_set = fuzz.token_set_ratio(query, saved_query)/100
+        token_sort = fuzz.token_sort_ratio(query, saved_query)/100
+        simple_ratio = fuzz.ration(query, saved_query)/100
+
+        query_score = token_set*0.2 + token_sort*0.3+simple_ratio*0.3+jaccard_similarity*0.2
+
+        if query_score >= min_confidence:
+            return i
+
     return None
