@@ -4,7 +4,6 @@ from database.models import Prompt, Session, Exchange
 from database.db import db
 from core.prompt_processor import prompt_grammer_cleaner
 from embedding.embedder import prompt_embedder
-
 from core.rag_engine import get_related_chunks, get_similar_prompt_id, save_index
 from core.reponse_generator import get_short_response
 from config import response_starting_messages
@@ -62,7 +61,7 @@ def get_short_answer():
             if stop is None:
                 query_vector = prompt_embedder(corrected_query)
                 print("i am here")
-                related_chunks = get_related_chunks(query_vector,1)
+                related_chunks = get_related_chunks(query_vector,3)
                 yield json.dumps({"patial_response":related_chunks}) + "\n"
                 quick_response = get_short_response(related_chunks, corrected_query)
                 first_generated = True

@@ -2,6 +2,7 @@ import faiss
 import numpy as np
 import json
 import os
+from services.utils import normalize
 with open(r"D:\Desktop\tbs_ml_project\data\tbs_regulations_json_v5 - Copy.json", "r", encoding = 'utf-8') as f:
         json_content = json.load(f)
 if os.path.exists("index.faiss"):
@@ -28,13 +29,15 @@ def get_related_chunks(query_vector,k):
 
 def get_similar_prompt_id(vector_query):
      print(index.ntotal)
+     vector_query = normalize(vector_query)
      distances, indices = index.search(vector_query, 1)
-     if distances[0][0] <= 0.35:
+     if distances[0][0] <= 0.2:
         return indices[0][0]
      else :
           return None
      
 def save_index(vector_query,id):
      id_np = np.array([id], dtype=np.int64)
+     vector_query = normalize(vector_query)
      index.add_with_ids(vector_query,id_np)
      faiss.write_index(index, "index.faiss")
