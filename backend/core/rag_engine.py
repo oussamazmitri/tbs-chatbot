@@ -3,13 +3,13 @@ import numpy as np
 import json
 import os
 from services.utils import normalize
-with open(r"D:\Desktop\tbs_ml_project\data\tbs_regulations_json_v5 - Copy.json", "r", encoding = 'utf-8') as f:
+with open(r"D:\Desktop\tbs_ml_project\data\tbs_regulations_json_28_5", "r", encoding = 'utf-8') as f:
         json_content = json.load(f)
 if os.path.exists("index.faiss"):
     index = faiss.read_index("index.faiss")
     print("FAISS loaded:", index.ntotal)
 else:
-    base_index = faiss.IndexFlatL2(3072)
+    base_index = faiss.IndexFlatIP(3072)
     index = faiss.IndexIDMap(base_index)
     print("New FAISS index created")
     faiss.write_index(index, "index.faiss")
@@ -31,7 +31,7 @@ def get_similar_prompt_id(vector_query):
      print(index.ntotal)
      vector_query = normalize(vector_query)
      distances, indices = index.search(vector_query, 1)
-     if distances[0][0] <= 0.2:
+     if distances[0][0] >= 0.9:
         return indices[0][0]
      else :
           return None
