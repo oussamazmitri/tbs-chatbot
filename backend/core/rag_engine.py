@@ -17,18 +17,21 @@ else:
 index2 = faiss.read_index(r"D:\Desktop\tbs_ml_project\data\embedding_index6.faiss")
 
 def get_related_chunks(query_vector,k):
-    distances2, indices2 = index2.search(query_vector, k)
+    normalized_query = normalize(query_vector)
+    distances2, indices2 = index2.search(normalized_query, k)
+    print(distances2)
+    if distances2[0][0] < 0.6:
+         return 404
     if k == 1:
          best_index = indices2[0][0]
          return json_content[best_index]
     related_topics = []
     for i in indices2[0]:
-        related_topics.append(json_content[i])
-    #print(related_topics)
+        related_topics.append(json_content[i]['content'])
+
     return related_topics
 
 def get_similar_prompt_id(vector_query):
-     print(index.ntotal)
      vector_query = normalize(vector_query)
      distances, indices = index.search(vector_query, 1)
      if distances[0][0] >= 0.9:

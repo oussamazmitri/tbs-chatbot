@@ -8,6 +8,7 @@ from core.rag_engine import get_related_chunks, get_similar_prompt_id, save_inde
 from core.reponse_generator import get_short_response
 from config import response_starting_messages
 from services.cache_service import saved_query
+from services.utils import list_to_text
 import random
 import time
 from datetime import datetime, timedelta
@@ -20,6 +21,7 @@ import faiss
 import json
 
 prompt_bp = Blueprint("prompt_manag", __name__)
+
 executor = ThreadPoolExecutor(max_workers=2)
 @prompt_bp.route('/get_short_answer', methods = ['POST'])
 def get_short_answer():
@@ -40,7 +42,6 @@ def get_short_answer():
             stop = None
             if row_count:
                 string_similarity_var = word_similarity(corrected_query, saved_query)
-                
                 if string_similarity_var is not None:
                     exchange_row = Exchange.query.filter(Exchange.normalized_prompt == string_similarity_var).first()
                     general_prompt_id = exchange_row.general_prompt_id
@@ -48,22 +49,23 @@ def get_short_answer():
                     quick_response = general_prompt_row.short_response
                     prompt_id = general_prompt_row.id
                     stop = True
-                    print("here")
                 else:
                     query_vector = prompt_embedder(corrected_query)
                     sim_prompt = get_similar_prompt_id(query_vector)
                     if sim_prompt is not None:
-                        print("yes***********************************")
                         prompt_id = sim_prompt
                         row = Prompt.query.get(int(prompt_id))
                         quick_response = row.short_response
                         stop = True
+                    
             if stop is None:
                 query_vector = prompt_embedder(corrected_query)
-                print("i am here")
-                related_chunks = get_related_chunks(query_vector,3)
-                yield json.dumps({"patial_response":related_chunks}) + "\n"
-                quick_response = get_short_response(related_chunks, corrected_query)
+                related_chunks = get_related_chunks(query_vector,5)
+                if related_chunks == 404 or related_chunks == None:
+                    quick_response = "this question is irrelevant"
+                else:
+                    
+                    quick_response = get_short_response(related_chunks, corrected_query)
                 first_generated = True
 
             if first_generated:
@@ -74,7 +76,6 @@ def get_short_answer():
                 prompt_id = new_prompt.id
                 prompt_id_temp = prompt_id
                 save_index(query_vector, prompt_id_temp)
-
             new_exchange = Exchange(raw_prompt = prompt,normalized_prompt =  corrected_query,
                                     general_prompt_id = int(prompt_id))
             db.session.add(new_exchange)
@@ -86,3 +87,4 @@ def get_short_answer():
                 "interaction_id": int(prompt_id),
             })
         return Response(stream_with_context(generate_response()), mimetype = "application/json")
+
