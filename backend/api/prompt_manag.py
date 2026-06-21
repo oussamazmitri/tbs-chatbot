@@ -4,9 +4,9 @@ from database.models import Prompt, Session, Exchange
 from database.db import db
 from core.prompt_processor import prompt_grammer_cleaner
 from embedding.embedder import prompt_embedder
-from core.rag_engine import get_related_chunks, get_similar_prompt_id, save_index
+from core.rag_engine import get_related_chunks, get_similar_prompt_id, save_index, json_content
 from core.reponse_generator import get_short_response
-from config import response_starting_messages
+from config import response_starting_messages, rag_follow_up_phrases
 from services.cache_service import saved_query
 from services.utils import list_to_text
 import random
@@ -60,7 +60,8 @@ def get_short_answer():
                     
             if stop is None:
                 query_vector = prompt_embedder(corrected_query)
-                related_chunks = get_related_chunks(query_vector,5)
+                results = get_related_chunks(query_vector,5)
+                related_chunks = results[0]
                 if related_chunks == 404 or related_chunks == None:
                     quick_response = "this question is irrelevant"
                 else:
@@ -70,14 +71,14 @@ def get_short_answer():
 
             if first_generated:
                 new_prompt = Prompt(general_prompt =  corrected_query,
-                                short_response = quick_response)
+                                short_response = quick_response,chunk_used = results[1].tolist() )
                 db.session.add(new_prompt)
                 db.session.commit()
                 prompt_id = new_prompt.id
                 prompt_id_temp = prompt_id
                 save_index(query_vector, prompt_id_temp)
             new_exchange = Exchange(raw_prompt = prompt,normalized_prompt =  corrected_query,
-                                    general_prompt_id = int(prompt_id))
+                                    general_prompt_id = int(prompt_id), user_id = userid)
             db.session.add(new_exchange)
             db.session.commit()
             saved_query.add(corrected_query)
@@ -88,3 +89,22 @@ def get_short_answer():
             })
         return Response(stream_with_context(generate_response()), mimetype = "application/json")
 
+@prompt_bp.route('/follow_up', methods = ['POST'])
+def follow_up():
+    data = request.json
+    prompt = data.get("prompt")
+    user_id = data.get("userid")
+    corrected_query = prompt_grammer_cleaner(prompt)
+    if corrected_query in rag_follow_up_phrases:
+        last_five_question_count = db.session.query(Exchange).filter(Exchange.user_id == user_id).count()
+        last_five_question = Exchange.query.filter_by(user_id = user_id).order_by(Exchange.time.desc()).limit(5).all()
+        #print(last_five_question)
+        last_interaction = ""
+        for quest in last_five_question:
+            prompt_id = quest.general_prompt_id
+            print(prompt_id)
+            response = Prompt.query.get(prompt_id)
+
+            last_interaction += "user: " + response.general_prompt + "\nassistant: " + response.short_response + "\n"
+
+        return jsonify({"last_5_response":last_interaction})

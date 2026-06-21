@@ -24,8 +24,6 @@ Context:
 
 Question:
 {str(question)}
-
-Answer:
 """
     api_response = requests.post(url = "https://openrouter.ai/api/v1/chat/completions",
                              headers = {"Authorization": f"bearer {api_key}"},

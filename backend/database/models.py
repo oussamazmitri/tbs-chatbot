@@ -1,6 +1,7 @@
 from database.db import db
 import time
 from datetime import datetime
+from sqlalchemy import JSON
 class User(db.Model):
     id = db.Column(db.Integer, primary_key = True)
     username = db.Column(db.String(50), unique = True, nullable = False)
@@ -22,7 +23,7 @@ class Prompt(db.Model):
     id = db.Column(db.Integer,unique = True, primary_key = True)
     general_prompt = db.Column(db.Text)
     short_response = db.Column(db.Text)
-    chunk_used = db.Column(db.String(50))
+    chunk_used = db.Column(JSON)
     is_detailed = db.Column(db.Boolean)
     detailed_response = db.Column(db.Text)
 
