@@ -19,6 +19,7 @@ from services.similarity_service import word_similarity
 import numpy as np
 import faiss
 import json
+from datetime import datetime
 
 prompt_bp = Blueprint("prompt_manag", __name__)
 
@@ -28,9 +29,9 @@ def get_short_answer():
     data = request.get_json()
     prompt = data.get('prompt')
     userid = data.get('userid')
-    is_logged_in = Session.query.filter((Session.user_id == userid) & (time.time() < Session.expires_at)).order_by(Session.created_at.desc()).first()
+    is_logged_in = Session.query.filter((Session.user_id == userid) & (datetime.now() < Session.expires_at)).order_by(Session.created_at.desc()).first()
     if not is_logged_in:
-        return jsonify({"error":"please log in first"}), 400
+        return jsonify({"error":"please log in first"}), 401
     elif not prompt:
         return jsonify({"error": "empty prompt provided"}),400
     else :
