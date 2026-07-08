@@ -5,7 +5,7 @@ from database.db import db
 from core.prompt_processor import prompt_grammer_cleaner
 from embedding.embedder import prompt_embedder
 from core.rag_engine import get_related_chunks, get_similar_prompt_id, save_index, json_content
-from core.reponse_generator import get_short_response
+from core.reponse_generator import get_short_response, generate_follow_up_msg
 from config import response_starting_messages, rag_follow_up_phrases
 from services.cache_service import saved_query
 from services.utils import list_to_text
@@ -96,6 +96,8 @@ def follow_up():
     prompt = data.get("prompt")
     user_id = data.get("userid")
     corrected_query = prompt_grammer_cleaner(prompt)
+    corrected_query = corrected_query.lower()
+    print(corrected_query)
     if corrected_query in rag_follow_up_phrases:
         last_five_question_count = db.session.query(Exchange).filter(Exchange.user_id == user_id).count()
         last_five_question = Exchange.query.filter_by(user_id = user_id).order_by(Exchange.time.desc()).limit(5).all()
@@ -105,7 +107,13 @@ def follow_up():
             prompt_id = quest.general_prompt_id
             print(prompt_id)
             response = Prompt.query.get(prompt_id)
-
             last_interaction += "user: " + response.general_prompt + "\nassistant: " + response.short_response + "\n"
-
-        return jsonify({"last_5_response":last_interaction})
+            #print(last_interaction)
+        chunks_list = Prompt.query.get(prompt_id).chunk_used
+        print(chunks_list)
+        related_chunks = ""
+        for id in chunks_list[0]:
+            related_chunks += "\n" + json_content[id]["content"]
+        answer = generate_follow_up_msg(last_interaction, related_chunks, prompt)
+        print(answer)
+        return jsonify({"last_5_response":answer})
