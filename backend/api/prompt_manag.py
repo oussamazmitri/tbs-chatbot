@@ -89,7 +89,7 @@ def get_short_answer():
                 prompt_id_temp = prompt_id
                 save_index(query_vector, prompt_id_temp)
             new_exchange = Exchange(raw_prompt = prompt,normalized_prompt =  corrected_query,
-                                    general_prompt_id = int(prompt_id), user_id = userid, keywords = list(keywords_sim) if keywords_sim is not None else None)
+                                    general_prompt_id = int(general_prompt_id), user_id = userid, keywords = list(keywords_sim) if keywords_sim is not None else None)
             db.session.add(new_exchange)
             db.session.commit()
             saved_query.add(corrected_query)
