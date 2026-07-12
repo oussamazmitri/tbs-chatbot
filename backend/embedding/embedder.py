@@ -3,7 +3,6 @@ import numpy as np
 from dotenv import load_dotenv
 import os
 from config import acronyms
-
 import secrets
 from flask import Flask, request, jsonify
 import time
@@ -21,10 +20,14 @@ genai.configure(api_key = embedding_api_key)
     return query"""
 
 def prompt_embedder(query):
-    response = genai.embed_content(
-        model = "gemini-embedding-001",
-        content = query)
-    query_vector = response['embedding']
-    query_vector = np.array(query_vector, dtype = np.float32).reshape(1,-1)
-    print(query_vector)
-    return query_vector
+    try:
+        response = genai.embed_content(
+            model = "gemini-embedding-001",
+            content = query)
+        query_vector = response['embedding']
+        query_vector = np.array(query_vector, dtype = np.float32)
+        print(query_vector)
+        return query_vector
+    except Exception as e:
+        print(e)
+        return e, "error"

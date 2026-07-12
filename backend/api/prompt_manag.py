@@ -35,7 +35,8 @@ def get_short_answer():
     elif not prompt:
         return jsonify({"error": "empty prompt provided"}),400
     else :
-        corrected_query = prompt_grammer_cleaner(prompt)
+        query_correction = prompt_grammer_cleaner(prompt)
+        corrected_query = query_correction.replace("?", "")
         row_count = Prompt.query.count()
         global prompt_id
         def generate_response():
@@ -51,14 +52,19 @@ def get_short_answer():
                     prompt_id = general_prompt_row.id
                     stop = True
                 else:
+
                     query_vector = prompt_embedder(corrected_query)
+                    if query_vector[1] == "error":
+                        return jsonify({"error":query_vector[0]}), 400
                     sim_prompt = get_similar_prompt_id(query_vector)
+                    print(sim_prompt)
                     if sim_prompt is not None:
                         prompt_id = sim_prompt
-                        row = Prompt.query.get(int(prompt_id))
-                        quick_response = row.short_response
+                        row = Exchange.query.get(int(prompt_id))
+                        general_prompt_id = row.general_prompt_id
+                        response = Prompt.query.get(int(general_prompt_id))
+                        quick_response = response.short_response
                         stop = True
-                    
             if stop is None:
                 query_vector = prompt_embedder(corrected_query)
                 results = get_related_chunks(query_vector,5)
@@ -69,7 +75,6 @@ def get_short_answer():
                     
                     quick_response = get_short_response(related_chunks, corrected_query)
                 first_generated = True
-
             if first_generated:
                 new_prompt = Prompt(general_prompt =  corrected_query,
                                 short_response = quick_response,chunk_used = results[1].tolist() )
@@ -117,3 +122,8 @@ def follow_up():
         answer = generate_follow_up_msg(last_interaction, related_chunks, prompt)
         print(answer)
         return jsonify({"last_5_response":answer})
+
+
+"""@prompt_bp.route("/get_chat_history/<int:id>", methods = ["GET"])
+def get_chat_history():"""
+

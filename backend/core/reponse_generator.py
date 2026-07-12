@@ -34,7 +34,7 @@ Question:
     try :
         response = result["choices"][0]['message']['content']
     except: 
-        response = content
+        response = "server error"
     return response
 
 

@@ -26,6 +26,8 @@ class Prompt(db.Model):
     chunk_used = db.Column(JSON)
     is_detailed = db.Column(db.Boolean)
     detailed_response = db.Column(db.Text)
+    open_questions = db.Column(JSON)
+
 
 class Exchange(db.Model):
     id = db.Column(db.Integer, unique = True, primary_key = True)
