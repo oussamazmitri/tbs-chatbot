@@ -34,7 +34,7 @@ def get_related_chunks(query_vector,k):
 def get_similar_prompt_id(vector_query):
      vector_query = normalize(vector_query)
      distances, indices = index.search(vector_query, 1)
-     if distances[0][0] >= 0.9:
+     if distances[0][0] >= 0.75:
         return indices[0][0]
      else :
           return None

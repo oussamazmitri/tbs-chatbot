@@ -4,10 +4,13 @@ import os
 import json
 from fuzzywuzzy import fuzz
 from difflib import SequenceMatcher
+from database.models import Exchange
+
+with open (r"D:\Desktop\tbs_ml_project\data\keywords.json", "r", encoding = "utf-8") as f:
+    data = json.load(f)
 
 def word_similarity(query, saved_queries, min_confidence = 0.8):
     best_score = 0
-
     query = query.replace("?", "")
     for i,saved_query in enumerate(saved_queries):
         saved_query_normalized = saved_query.replace("?", "")
@@ -26,3 +29,39 @@ def word_similarity(query, saved_queries, min_confidence = 0.8):
         if query_score >= min_confidence:
             return saved_query
     return None
+
+
+def keyword_similarity(query, saved_query_id = None, use = 0):
+    keywords_set = set()
+    if use == 1:
+        query = query.lower()
+        row = Exchange.query.get(saved_query_id)
+        row_keywords = row.keywords
+        if row_keywords is None:
+            print(1)
+            return "valid"
+    for item in data:
+        for category, keywords in item.items():
+            for keyword in keywords:
+                if keyword in query:
+                    keywords_set.add(category)
+    if use == 1:
+        print(2)
+        if keywords_set is None:
+            print(3)
+            return "valid"
+        interaction = set(row_keywords) & keywords_set
+        union = set(row_keywords) | keywords_set
+        if len(union) ==0 :
+            return None
+        score = len(interaction)/len(union)
+        if score >= 0.4:
+            print(4)
+            return keywords_set
+        print(6)
+        return None
+    print(5)
+    return keywords_set
+        
+
+    

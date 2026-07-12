@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from flask_limiter import Limiter
 from concurrent.futures import ThreadPoolExecutor
 from flask_limiter.util import get_remote_address
-from services.similarity_service import word_similarity
+from services.similarity_service import word_similarity, keyword_similarity
 import numpy as np
 import faiss
 import json
@@ -46,13 +46,16 @@ def get_short_answer():
                 string_similarity_var = word_similarity(corrected_query, saved_query)
                 if string_similarity_var is not None:
                     exchange_row = Exchange.query.filter(Exchange.normalized_prompt == string_similarity_var).first()
-                    general_prompt_id = exchange_row.general_prompt_id
-                    general_prompt_row = Prompt.query.get(general_prompt_id)
-                    quick_response = general_prompt_row.short_response
-                    prompt_id = general_prompt_row.id
-                    stop = True
-                else:
+                    keywords_sim = keyword_similarity(corrected_query, saved_query_id = exchange_row.id, use = 1)
 
+                    if keywords_sim is not None:
+                        general_prompt_id = exchange_row.general_prompt_id
+                        general_prompt_row = Prompt.query.get(general_prompt_id)
+                        quick_response = general_prompt_row.short_response
+                        prompt_id = general_prompt_row.id
+                        print("hereeeeee")
+                        stop = True
+                else:
                     query_vector = prompt_embedder(corrected_query)
                     if query_vector[1] == "error":
                         return jsonify({"error":query_vector[0]}), 400
@@ -64,6 +67,7 @@ def get_short_answer():
                         general_prompt_id = row.general_prompt_id
                         response = Prompt.query.get(int(general_prompt_id))
                         quick_response = response.short_response
+                        keywords_sim = row.keywords
                         stop = True
             if stop is None:
                 query_vector = prompt_embedder(corrected_query)
@@ -72,8 +76,9 @@ def get_short_answer():
                 if related_chunks == 404 or related_chunks == None:
                     quick_response = "this question is irrelevant"
                 else:
-                    
                     quick_response = get_short_response(related_chunks, corrected_query)
+                    keywords_sim = keyword_similarity(corrected_query)
+
                 first_generated = True
             if first_generated:
                 new_prompt = Prompt(general_prompt =  corrected_query,
@@ -84,7 +89,7 @@ def get_short_answer():
                 prompt_id_temp = prompt_id
                 save_index(query_vector, prompt_id_temp)
             new_exchange = Exchange(raw_prompt = prompt,normalized_prompt =  corrected_query,
-                                    general_prompt_id = int(prompt_id), user_id = userid)
+                                    general_prompt_id = int(prompt_id), user_id = userid, keywords = list(keywords_sim) if keywords_sim is not None else None)
             db.session.add(new_exchange)
             db.session.commit()
             saved_query.add(corrected_query)
