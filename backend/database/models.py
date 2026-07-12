@@ -36,3 +36,4 @@ class Exchange(db.Model):
     raw_prompt = db.Column(db.Text)
     normalized_prompt = db.Column(db.Text)
     time = db.Column(db.DateTime, default = datetime.utcnow)
+    keywords = db.Column(JSON)
