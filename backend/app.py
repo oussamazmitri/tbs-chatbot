@@ -1,5 +1,5 @@
 from flask import Flask, request, jsonify, stream_with_context, Response
-
+from flask_migrate import Migrate
 from database.db import db
 from database.models import Prompt, Exchange, User
 from config import response_starting_messages
@@ -22,6 +22,7 @@ app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
     "connect_args": {"check_same_thread": False}
 }
 db.init_app(app)
+migrate = Migrate(app,db)
 with app.app_context():
     db.create_all()
     load_cache()

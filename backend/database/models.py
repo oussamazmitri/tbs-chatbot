@@ -28,7 +28,6 @@ class Prompt(db.Model):
     detailed_response = db.Column(db.Text)
     open_questions = db.Column(JSON)
 
-
 class Exchange(db.Model):
     id = db.Column(db.Integer, unique = True, primary_key = True)
     general_prompt_id = db.Column(db.Integer, db.ForeignKey("prompt.id"))
@@ -37,3 +36,4 @@ class Exchange(db.Model):
     normalized_prompt = db.Column(db.Text)
     time = db.Column(db.DateTime, default = datetime.utcnow)
     keywords = db.Column(JSON)
+    status = db.Column(db.Enum("follow_up", "message"))

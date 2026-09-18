@@ -128,7 +128,21 @@ def follow_up():
         print(answer)
         return jsonify({"last_5_response":answer})
 
-
-"""@prompt_bp.route("/get_chat_history/<int:id>", methods = ["GET"])
-def get_chat_history():"""
-
+@prompt_bp.route("/get_chat_history/<int:id>", methods = ["GET"])
+def get_chat_history(id):
+    try: 
+        rows = Exchange.query.filter_by(user_id = id).order_by(Exchange.time).all()
+        history = []
+        for row in rows:
+            general_prompt_row = Prompt.query.get(row.general_prompt_id)
+            if row.status == "message":
+                history.append({"date":row.time,
+                                "request":row.raw_prompt,
+                                "response":general_prompt_row.short_response})
+            elif row.status == "follow_up":
+                history.append({"date":row.time,
+                                "request":row.raw_prompt,
+                                "response":general_prompt_row.detailed_response})
+        return jsonify({"message": history}), 200
+    except:
+        return jsonify ({"error": "please try again"}),400
